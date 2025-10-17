@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Flash-style HTML5 Animation Demo (CreateJS)</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display:flex; align-items:center; justify-content:center; height:100vh; margin:0; background:#111; color:#eee;}
+    #stageHolder { background:#222; padding:16px; border-radius:8px; box-shadow:0 8px 30px rgba(0,0,0,0.7);}
+    canvas { display:block; background:#0e0e0e; border-radius:4px;}
+    .controls { margin-top:10px; text-align:center; }
+    button { margin:0 6px; padding:8px 12px; border-radius:6px; border:0; cursor:pointer; }
+  </style>
+  <!-- CreateJS CDN -->
+  <script src="https://code.createjs.com/1.0.0/createjs.min.js"></script>
+</head>
+<body>
+  <div id="stageHolder">
+    <canvas id="stageCanvas" width="800" height="450"></canvas>
+    <div class="controls">
+      <button id="playBtn">Play</button>
+      <button id="pauseBtn">Pause</button>
+      <button id="restartBtn">Restart</button>
+    </div>
+  </div>
+
+  <script>
+    // Setup stage
+    const canvas = document.getElementById('stageCanvas');
+    const stage = new createjs.StageGL(canvas, { antialias: true });
+
+    // Make stage responsive-ish
+    function resize() {
+      const containerW = Math.min(window.innerWidth - 80, 900);
+      const scale = containerW / 800;
+      canvas.style.width = Math.round(800 * scale) + "px";
+      canvas.style.height = Math.round(450 * scale) + "px";
+    }
+    window.addEventListener('resize', resize, { passive:true });
+    resize();
+
+    // Create symbol-like objects (like Flash Symbols)
+    // Background
+    const bg = new createjs.Shape();
+    bg.graphics.beginLinearGradientFill(["#0B3D91","#0D1B2A"], [0,1], 0, 0, 0, 450)
+      .drawRect(0, 0, 800, 450);
+    stage.addChild(bg);
+
+    // Center character (composed object)
+    const body = new createjs.Shape();
+    body.graphics.beginFill("#F2C14E").drawRoundRect(-45, -75, 90, 150, 20);
+    body.x = 200; body.y = 260;
+    stage.addChild(body);
+
+    const eyeLeft = new createjs.Shape();
+    eyeLeft.graphics.beginFill("#fff").drawEllipse(-12, -8, 24, 16);
+    eyeLeft.x = 180; eyeLeft.y = 230;
+    const eyeRight = eyeLeft.clone();
+    eyeRight.x = 220;
+
+    const pupilLeft = new createjs.Shape();
+    pupilLeft.graphics.beginFill("#000").drawCircle(0,0,4);
+    pupilLeft.x = 180; pupilLeft.y = 230;
+    const pupilRight = pupilLeft.clone();
+    pupilRight.x = 220;
+
+    stage.addChild(eyeLeft, eyeRight, pupilLeft, pupilRight);
+
+    // A "symbol" for a floating bubble (like a movie clip)
+    function createBubble(color, x, y, size) {
+      const s = new createjs.Container();
+      const circle = new createjs.Shape();
+      circle.graphics.beginFill(color).drawCircle(0,0,size);
+      const shine = new createjs.Shape();
+      shine.graphics.beginFill("rgba(255,255,255,0.5)").drawEllipse(-size*0.3, -size*0.7, size*0.6, size*0.3);
+      s.addChild(circle, shine);
+      s.x = x; s.y = y;
+      return s;
+    }
+
+    const bubbles = [
+      createBubble("#73D2DE", 500, 110, 34),
+      createBubble("#8AE6A5", 660, 150, 26),
+      createBubble("#FF7A7A", 560, 60, 20),
+    ];
+    bubbles.forEach(b=>stage.addChild(b));
+
+    // Simple timeline-like tweens (like Flash Tweens)
+    // Pulsing body, bobbing bubbles, eyes following cursor
+    createjs.Tween.get(body, { loop:true })
+      .to({ scaleX: 1.05, scaleY: 0.98 }, 450)
+      .to({ scaleX: 0.98, scaleY: 1.03 }, 450);
+
+    bubbles.forEach((b, i) => {
+      createjs.Tween.get(b, { loop:true })
+        .to({ y: b.y - 18 }, 2000 + i*400, createjs.Ease.sineInOut)
+        .to({ y: b.y }, 2000 + i*400, createjs.Ease.sineInOut);
+      createjs.Tween.get(b, { loop:true })
+        .to({ rotation: 8 }, 2200 + i*400, createjs.Ease.quadInOut)
+        .to({ rotation: -6 }, 2200 + i*400, createjs.Ease.quadInOut);
+    });
+
+    // Eyes follow mouse - like a small script on timeline
+    canvas.addEventListener('mousemove', (ev) => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = (ev.clientX - rect.left) * (canvas.width / rect.width);
+      const my = (ev.clientY - rect.top) * (canvas.height / rect.height);
+
+      function lookAt(pupil, baseX, baseY) {
+        const dx = mx - baseX;
+        const dy = my - baseY;
+        const angle = Math.atan2(dy, dx);
+        const r = 6; // radius of movement
+        pupil.x = baseX + Math.cos(angle) * r;
+        pupil.y = baseY + Math.sin(angle) * r;
+      }
+      lookAt(pupilLeft, 180, 230);
+      lookAt(pupilRight, 220, 230);
+    });
+
+    // Basic "timeline" playback controls (tick driven)
+    createjs.Ticker.timingMode = createjs.Ticker.RAF_SYNCHED;
+    createjs.Ticker.framerate = 60;
+    createjs.Ticker.on("tick", stage);
+
+    // Buttons
+    document.getElementById('pauseBtn').addEventListener('click', () => createjs.Ticker.paused = true);
+    document.getElementById('playBtn').addEventListener('click', () => createjs.Ticker.paused = false);
+    document.getElementById('restartBtn').addEventListener('click', () => {
+      // reset tweens by removing and re-adding
+      createjs.Tween.removeAllTweens();
+      // reapply tweens (simple approach)
+      createjs.Tween.get(body, { loop:true })
+        .to({ scaleX: 1.05, scaleY: 0.98 }, 450)
+        .to({ scaleX: 0.98, scaleY: 1.03 }, 450);
+      bubbles.forEach((b, i) => {
+        createjs.Tween.get(b, { loop:true })
+          .to({ y: b.y - 18 }, 2000 + i*400, createjs.Ease.sineInOut)
+          .to({ y: b.y }, 2000 + i*400, createjs.Ease.sineInOut);
+        createjs.Tween.get(b, { loop:true })
+          .to({ rotation: 8 }, 2200 + i*400, createjs.Ease.quadInOut)
+          .to({ rotation: -6 }, 2200 + i*400, createjs.Ease.quadInOut);
+      });
+      createjs.Ticker.paused = false;
+    });
+  </script>
+</body>
+</html>
